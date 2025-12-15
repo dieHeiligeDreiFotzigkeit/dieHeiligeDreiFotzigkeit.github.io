@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <title>Dreieck mit Reglern</title>
+  <style>
+    body { font-family: sans-serif; background:#f5f5f5; padding:20px; }
+    canvas { background:white; border:1px solid #ccc; display:block; margin-bottom:15px; }
+    .controls { margin-bottom:15px; }
+    .control { margin-bottom:8px; }
+    label { display:inline-block; width:70px; }
+    #namensregister { margin-top:15px; }
+    #namensliste button { display:block; margin:3px 0; width:150px; text-align:left; }
+  </style>
+</head>
+<body>
+
+<canvas id="canvas" width="400" height="350"></canvas>
+
+<div class="controls">
+  <div class="control">
+    <label>mausig</label>
+    <input type="range" id="r1" min="0" max="100" value="50"> <span id="v1">50</span>%
+  </div>
+  <div class="control">
+    <label>atzig</label>
+    <input type="range" id="r2" min="0" max="100" value="50"> <span id="v2">50</span>%
+  </div>
+  <div class="control">
+    <label>f0tzig</label>
+    <input type="range" id="r3" min="0" max="100" value="50"> <span id="v3">50</span>%
+  </div>
+</div>
+
+<div id="namensregister">
+  <input type="text" id="neuerName" placeholder="Name eingeben">
+  <button id="speichern">Speichern</button>
+  <div id="namensliste"></div>
+</div>
+
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+
+const A = { x: 200, y: 40, color: [0,255,0] };   // mausig grün
+const B = { x: 330, y: 300, color: [0,0,255] };  // atzig blau
+const C = { x: 70,  y: 300, color: [255,0,0] };  // f0tzig rot
+const center = { x: (A.x + B.x + C.x)/3, y: (A.y + B.y + C.y)/3 };
+
+const sliders = [document.getElementById('r1'), document.getElementById('r2'), document.getElementById('r3')];
+const values = [document.getElementById('v1'), document.getElementById('v2'), document.getElementById('v3')];
+
+sliders.forEach((s,i)=>{
+  s.addEventListener('input', ()=>{
+    values[i].textContent = s.value;
+    draw();
+  });
+});
+
+function lerp(p,q,t){ return { x: p.x + (q.x-p.x)*t, y: p.y + (q.y-p.y)*t }; }
+
+function mixColors(colors, weights){
+  let r=0,g=0,b=0,total=0;
+  for(let i=0;i<colors.length;i++){
+    r+=colors[i][0]*weights[i];
+    g+=colors[i][1]*weights[i];
+    b+=colors[i][2]*weights[i];
+    total+=weights[i];
+  }
+  if(total===0) return 'rgba(0,0,0,0)';
+  r=Math.floor(r/total); g=Math.floor(g/total); b=Math.floor(b/total);
+  return `rgb(${r},${g},${b})`;
+}
+
+function pointInTriangle(p,P1,P2,P3){
+  const area = (P1.x*(P2.y-P3.y)+P2.x*(P3.y-P1.y)+P3.x*(P1.y-P2.y))/2;
+  const s = 1/(2*area)*(P1.y*P3.x-P1.x*P3.y + (P3.y-P1.y)*p.x + (P1.x-P3.x)*p.y);
+  const t = 1/(2*area)*(P1.x*P2.y-P1.y*P2.x + (P1.y-P2.y)*p.x + (P2.x-P1.x)*p.y);
+  const u = 1 - s - t;
+  return s>=0 && t>=0 && u>=0;
+}
+
+function draw(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+
+  // Äußeres Dreieck
+  ctx.strokeStyle='#000';
+  ctx.beginPath(); ctx.moveTo(A.x,A.y); ctx.lineTo(B.x,B.y); ctx.lineTo(C.x,C.y); ctx.closePath(); ctx.stroke();
+
+  // Beschriftungen
+  ctx.fillStyle='#000';
+  ctx.fillText('mausig', A.x-18, A.y-10);
+  ctx.fillText('atzig', B.x+5, B.y);
+  ctx.fillText('f0tzig', C.x-35, C.y);
+
+  const t1 = sliders[0].value/100;
+  const t2 = sliders[1].value/100;
+  const t3 = sliders[2].value/100;
+
+  const P1 = lerp(center,A,t1);
+  const P2 = lerp(center,B,t2);
+  const P3 = lerp(center,C,t3);
+
+  const steps = 80;
+  for(let i=0;i<steps;i++){
+    for(let j=0;j<steps-i;j++){
+      const s = i/steps;
+      const t = j/steps;
+      const u = 1-s-t;
+      const px = s*P1.x + t*P2.x + u*P3.x;
+      const py = s*P1.y + t*P2.y + u*P3.y;
+      if(!pointInTriangle({x:px,y:py},P1,P2,P3)) continue;
+      const colorWeights = [t1>0?s:0, t2>0?t:0, t3>0?u:0];
+      if(colorWeights.reduce((a,b)=>a+b,0)===0) continue;
+      const color = mixColors([A.color,B.color,C.color], colorWeights);
+      ctx.fillStyle=color;
+      ctx.fillRect(px,py,4,4);
+    }
+  }
+
+  ctx.strokeStyle='#999';
+  ctx.beginPath(); ctx.moveTo(center.x,center.y); ctx.lineTo(P1.x,P1.y); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(center.x,center.y); ctx.lineTo(P2.x,P2.y); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(center.x,center.y); ctx.lineTo(P3.x,P3.y); ctx.stroke();
+
+  ctx.beginPath(); ctx.moveTo(P1.x,P1.y); ctx.lineTo(P2.x,P2.y); ctx.lineTo(P3.x,P3.y); ctx.closePath(); ctx.strokeStyle='#000'; ctx.stroke();
+}
+
+draw();
+
+// ===== Namensregister =====
+const speichernBtn = document.getElementById('speichern');
+const neuerNameInput = document.getElementById('neuerName');
+const namenslisteDiv = document.getElementById('namensliste');
+
+const gespeicherteNamen = {}; // {Name: [r1, r2, r3]}
+
+function updateNamensliste(){
+  namenslisteDiv.innerHTML = '';
+  for(const name in gespeicherteNamen){
+    const btn = document.createElement('button');
+    btn.textContent = name;
+    btn.addEventListener('click', ()=>{
+      const werte = gespeicherteNamen[name];
+      sliders.forEach((s,i)=>{
+        s.value = werte[i];
+        values[i].textContent = werte[i];
+      });
+      draw();
+    });
+    namenslisteDiv.appendChild(btn);
+  }
+}
+
+speichernBtn.addEventListener('click', ()=>{
+  const name = neuerNameInput.value.trim();
+  if(!name) return alert('Bitte einen Namen eingeben!');
+  gespeicherteNamen[name] = sliders.map(s=>parseInt(s.value));
+  updateNamensliste();
+  neuerNameInput.value = '';
+});
+</script>
+
+</body>
+</html>
+
