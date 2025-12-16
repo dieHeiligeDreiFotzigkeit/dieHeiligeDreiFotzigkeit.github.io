@@ -1,19 +1,25 @@
 <!DOCTYPE html>
 <html lang="de">
 <head>
-  <meta charset="UTF-8" />
-  <title>Dreieck mit Reglern</title>
-  <style>
-    body { font-family: sans-serif; background:#f5f5f5; padding:20px; }
-    canvas { background:white; border:1px solid #ccc; display:block; margin-bottom:15px; }
-    .controls { margin-bottom:15px; }
-    .control { margin-bottom:8px; }
-    label { display:inline-block; width:70px; }
-    #namensregister { margin-top:15px; }
-    #namensliste button { display:block; margin:3px 0; width:150px; text-align:left; }
-  </style>
+<meta charset="UTF-8" />
+<title>Dreieck mit Reglern</title>
+<style>
+body { font-family: sans-serif; background:#f5f5f5; padding:20px; }
+h1 { font-size:1.2em; margin-bottom:15px; }
+canvas { background:white; border:1px solid #ccc; display:block; margin-bottom:15px; }
+.controls { margin-bottom:15px; }
+.control { margin-bottom:8px; }
+label { display:inline-block; width:70px; }
+#namensregister { margin-top:15px; display:flex; gap:40px; }
+#namensliste, #haesslichliste { flex:1; }
+#namensliste button, #haesslichliste button { display:block; margin:3px 0; width:100%; text-align:left; }
+.spalte-title { font-weight:bold; margin-bottom:5px; }
+button.delete-btn { float:right; color:red; font-weight:bold; border:none; background:none; cursor:pointer; }
+</style>
 </head>
 <body>
+
+<h1>Die einzig sozial-adäquate Option hübsche Frauen korrekt zu bewerten.</h1>
 
 <canvas id="canvas" width="400" height="350"></canvas>
 
@@ -33,26 +39,41 @@
 </div>
 
 <div id="namensregister">
-  <input type="text" id="neuerName" placeholder="Name eingeben">
-  <button id="speichern">Speichern</button>
-  <div id="namensliste"></div>
+  <!-- Bewertete Namen -->
+  <div id="namensliste-container">
+    <div class="spalte-title">Bewertet</div>
+    <input type="text" id="neuerName" placeholder="Name eingeben">
+    <button id="speichern">Speichern</button>
+    <div id="namensliste"></div>
+  </div>
+
+  <!-- Hässliche Namen -->
+  <div id="haesslichliste-container">
+    <!-- Kein Titel über der Spalte -->
+    <input type="text" id="neuerHaesslich" placeholder="Name eingeben">
+    <button id="speichernHaesslich">Hinzufügen</button>
+    <div id="haesslichliste"></div>
+  </div>
 </div>
 
 <script>
 const canvas = document.getElementById('canvas');
 const ctx = canvas.getContext('2d');
 
-const A = { x: 200, y: 40, color: [0,255,0] };   // mausig grün
-const B = { x: 330, y: 300, color: [0,0,255] };  // atzig blau
-const C = { x: 70,  y: 300, color: [255,0,0] };  // f0tzig rot
+const A = { x: 200, y: 40, color: [0,255,0] };
+const B = { x: 330, y: 300, color: [0,0,255] };
+const C = { x: 70,  y: 300, color: [255,0,0] };
 const center = { x: (A.x + B.x + C.x)/3, y: (A.y + B.y + C.y)/3 };
 
 const sliders = [document.getElementById('r1'), document.getElementById('r2'), document.getElementById('r3')];
 const values = [document.getElementById('v1'), document.getElementById('v2'), document.getElementById('v3')];
 
+let haesslichActive = false; // true wenn Hässlich-Name aktiv
+
 sliders.forEach((s,i)=>{
   s.addEventListener('input', ()=>{
     values[i].textContent = s.value;
+    haesslichActive = false; // Regler bewegt → normal
     draw();
   });
 });
@@ -80,14 +101,36 @@ function pointInTriangle(p,P1,P2,P3){
   return s>=0 && t>=0 && u>=0;
 }
 
+function constrainedPoint(pivot, target, weight){
+  return { x: pivot.x + (target.x - pivot.x) * weight,
+           y: pivot.y + (target.y - pivot.y) * weight };
+}
+
 function draw(){
   ctx.clearRect(0,0,canvas.width,canvas.height);
 
-  // Äußeres Dreieck
+  if(haesslichActive){
+    // Hässlich-Zustand: Dreieck füllen
+    ctx.fillStyle = '#4A412A'; // Pantone 448 C
+    ctx.beginPath(); ctx.moveTo(A.x,A.y); ctx.lineTo(B.x,B.y); ctx.lineTo(C.x,C.y); ctx.closePath(); 
+    ctx.fill();
+    ctx.strokeStyle='#000';
+    ctx.beginPath(); ctx.moveTo(A.x,A.y); ctx.lineTo(B.x,B.y); ctx.lineTo(C.x,C.y); ctx.closePath();
+    ctx.stroke();
+    
+    // Text "hässlich" an allen drei Ecken in schwarz
+    ctx.fillStyle='#000';
+    const text = 'hässlich';
+    ctx.fillText(text, A.x - ctx.measureText(text).width/2, A.y-10);
+    ctx.fillText(text, B.x - ctx.measureText(text).width/2, B.y-10);
+    ctx.fillText(text, C.x - ctx.measureText(text).width/2, C.y-10);
+    return;
+  }
+
+  // normales Dreieck
   ctx.strokeStyle='#000';
   ctx.beginPath(); ctx.moveTo(A.x,A.y); ctx.lineTo(B.x,B.y); ctx.lineTo(C.x,C.y); ctx.closePath(); ctx.stroke();
 
-  // Beschriftungen
   ctx.fillStyle='#000';
   ctx.fillText('mausig', A.x-18, A.y-10);
   ctx.fillText('atzig', B.x+5, B.y);
@@ -97,9 +140,9 @@ function draw(){
   const t2 = sliders[1].value/100;
   const t3 = sliders[2].value/100;
 
-  const P1 = lerp(center,A,t1);
-  const P2 = lerp(center,B,t2);
-  const P3 = lerp(center,C,t3);
+  const P1 = constrainedPoint(center,A,t1);
+  const P2 = constrainedPoint(center,B,t2);
+  const P3 = constrainedPoint(center,C,t3);
 
   const steps = 80;
   for(let i=0;i<steps;i++){
@@ -110,9 +153,10 @@ function draw(){
       const px = s*P1.x + t*P2.x + u*P3.x;
       const py = s*P1.y + t*P2.y + u*P3.y;
       if(!pointInTriangle({x:px,y:py},P1,P2,P3)) continue;
-      const colorWeights = [t1>0?s:0, t2>0?t:0, t3>0?u:0];
-      if(colorWeights.reduce((a,b)=>a+b,0)===0) continue;
-      const color = mixColors([A.color,B.color,C.color], colorWeights);
+      const s_scaled = s * t1;
+      const t_scaled = t * t2;
+      const u_scaled = u * t3;
+      const color = mixColors([A.color,B.color,C.color], [s_scaled,t_scaled,u_scaled]);
       ctx.fillStyle=color;
       ctx.fillRect(px,py,4,4);
     }
@@ -126,21 +170,35 @@ function draw(){
   ctx.beginPath(); ctx.moveTo(P1.x,P1.y); ctx.lineTo(P2.x,P2.y); ctx.lineTo(P3.x,P3.y); ctx.closePath(); ctx.strokeStyle='#000'; ctx.stroke();
 }
 
-draw();
-
 // ===== Namensregister =====
 const speichernBtn = document.getElementById('speichern');
 const neuerNameInput = document.getElementById('neuerName');
 const namenslisteDiv = document.getElementById('namensliste');
 
-const gespeicherteNamen = {}; // {Name: [r1, r2, r3]}
+const speichernHaesslichBtn = document.getElementById('speichernHaesslich');
+const neuerHaesslichInput = document.getElementById('neuerHaesslich');
+const haesslichlisteDiv = document.getElementById('haesslichliste');
+
+const gespeicherteNamen = {}; 
+const haesslichNamen = {};    
+
+window.addEventListener('load', ()=>{
+  const gespeichert = localStorage.getItem('gespeicherteNamen');
+  const haesslich = localStorage.getItem('haesslichNamen');
+  if(gespeichert) Object.assign(gespeicherteNamen, JSON.parse(gespeichert));
+  if(haesslich) Object.assign(haesslichNamen, JSON.parse(haesslich));
+  updateNamensliste();
+  updateHaesslichliste();
+});
 
 function updateNamensliste(){
   namenslisteDiv.innerHTML = '';
   for(const name in gespeicherteNamen){
+    const div = document.createElement('div');
     const btn = document.createElement('button');
     btn.textContent = name;
     btn.addEventListener('click', ()=>{
+      haesslichActive = false;
       const werte = gespeicherteNamen[name];
       sliders.forEach((s,i)=>{
         s.value = werte[i];
@@ -148,17 +206,66 @@ function updateNamensliste(){
       });
       draw();
     });
-    namenslisteDiv.appendChild(btn);
+    const del = document.createElement('button');
+    del.textContent = 'X';
+    del.className = 'delete-btn';
+    del.addEventListener('click', ()=>{
+      delete gespeicherteNamen[name];
+      localStorage.setItem('gespeicherteNamen', JSON.stringify(gespeicherteNamen));
+      updateNamensliste();
+    });
+    div.appendChild(btn);
+    div.appendChild(del);
+    namenslisteDiv.appendChild(div);
+  }
+}
+
+function updateHaesslichliste(){
+  haesslichlisteDiv.innerHTML = '';
+  for(const name in haesslichNamen){
+    const div = document.createElement('div');
+    const btn = document.createElement('button');
+    btn.textContent = name;
+    btn.addEventListener('click', ()=>{
+      haesslichActive = true;
+      draw();
+    });
+    const del = document.createElement('button');
+    del.textContent = 'X';
+    del.className = 'delete-btn';
+    del.addEventListener('click', ()=>{
+      delete haesslichNamen[name];
+      localStorage.setItem('haesslichNamen', JSON.stringify(haesslichNamen));
+      updateHaesslichliste();
+      haesslichActive = false;
+      draw();
+    });
+    div.appendChild(btn);
+    div.appendChild(del);
+    haesslichlisteDiv.appendChild(div);
   }
 }
 
 speichernBtn.addEventListener('click', ()=>{
   const name = neuerNameInput.value.trim();
   if(!name) return alert('Bitte einen Namen eingeben!');
-  gespeicherteNamen[name] = sliders.map(s=>parseInt(s.value));
+  const werte = sliders.map(s=>parseInt(s.value));
+  gespeicherteNamen[name] = werte;
+  localStorage.setItem('gespeicherteNamen', JSON.stringify(gespeicherteNamen));
   updateNamensliste();
   neuerNameInput.value = '';
 });
+
+speichernHaesslichBtn.addEventListener('click', ()=>{
+  const name = neuerHaesslichInput.value.trim();
+  if(!name) return alert('Bitte einen Namen eingeben!');
+  haesslichNamen[name] = true;
+  localStorage.setItem('haesslichNamen', JSON.stringify(haesslichNamen));
+  updateHaesslichliste();
+  neuerHaesslichInput.value = '';
+});
+
+draw();
 </script>
 
 </body>
